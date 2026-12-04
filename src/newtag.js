@@ -6,7 +6,11 @@ const EXPIRES = {
   "app-preview": "2026-11-28",
   "practice-mode": "2026-11-28",
   calculator: "2026-11-28",
-  "adult-mode": "2026-11-28",
+  "adult-mode": "2026-12-12",
+  "whats-new": "2027-01-01",
+  terms: "2027-01-01",
+  "auto-plan": "2027-01-01",
+  "adult-polish": "2027-01-01",
 };
 
 function seen() {

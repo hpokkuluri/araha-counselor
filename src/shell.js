@@ -1,3 +1,5 @@
+import { isAdult } from "./data.js";
+import { session } from "./session.js";
 import { h } from "./dom.js";
 import { icon } from "./icons.js";
 import { navigate } from "./nav.js";
@@ -13,6 +15,14 @@ const TABS = [
   ["study", "/study", "Study", "book"],
   ["more", "/settings", "More", "more"],
 ];
+
+// Adults: the "Plan" tab opens the career & education plan, and Essays becomes career documents.
+const ADULT_TABS = {
+  plan: ["plan", "/college-plan", "Plan", "plan"],
+  essays: ["essays", "/essays", "Career docs", "essay"],
+  tests: ["tests", "/tests", "Practice", "check"],
+  study: ["study", "/study", "Skills", "book"],
+};
 
 export function shell(root, { title, tab, back, tabs = true, brand = false }) {
   const content = h("div", { class: "wrap" });
@@ -30,7 +40,7 @@ export function shell(root, { title, tab, back, tabs = true, brand = false }) {
     ]) : h("h1", { class: "bar-title" }, title || ""),
     themeButton(),
   ]);
-  const tabbar = tabs ? h("nav", { class: "tabbar", ariaLabel: "Primary" }, TABS.map(([id, href, label, glyph]) => (
+  const tabbar = tabs ? h("nav", { class: "tabbar", ariaLabel: "Primary" }, TABS.map((entry) => (isAdult(session.data?.profile) && ADULT_TABS[entry[0]] ? ADULT_TABS[entry[0]] : entry)).map(([id, href, label, glyph]) => (
     h("button", {
       type: "button",
       class: tab === id ? "on" : "",

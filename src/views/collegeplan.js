@@ -1,11 +1,13 @@
 import { h, field, txt, toast } from "../dom.js";
-import { markSeen } from "../newtag.js";
+import { autoPlanRunning, maybeAutoPlan, onAutoPlan } from "../autoplan.js";
+import { planIsStale, profileSignature } from "../plansig.js";
+import { markSeen, newTag } from "../newtag.js";
 import { shell } from "../shell.js";
 import { session, update, usesCloud } from "../session.js";
 import { pushActivity, uid } from "../data.js";
 import { geminiText } from "../cloud.js";
 import { navigate } from "../nav.js";
-import { TONE } from "../prompts.js";
+import { LEAD, TONE } from "../prompts.js";
 import { isAdult } from "../data.js";
 
 export const PLAN_VERSION = 2;
@@ -99,11 +101,13 @@ function adultPrompt(data, inputs, mode) {
   return [
     "Act as an experienced, honest career and education counselor for an adult (18+). This is NOT a high school student: no high school courses, no semesters of grade 9-12, no SAT.",
     TONE,
+    LEAD,
     RULES,
+    "NEVER tell the person to research, look up, search for, google, explore, or find programs, schools, certifications, or deadlines. You name the specific real options yourself (for example NYU Stern Executive MBA, Rutgers Online MBA, TCNJ, NJIT), each with format, typical length, approximate cost range, typical requirements, and why it fits. Only add a short note that exact figures should be confirmed on the official site.",
     `PROFILE JSON:\n${json}`,
     mode === "starter"
-      ? "The profile is thin. Do not name specific schools, employers, or programs. Give a generic starter plan to clarify goals and skills, and list what to fill in."
-      : "Give realistic options grounded in their education, experience, skills, goal, budget, and time: further education (degrees, community college, online programs), certifications, and career paths. Name well-known programs or certifications only when they genuinely fit, and label cost/salary figures as rough public estimates.",
+      ? "The profile is thin. Do not name specific schools, employers, or programs, and do not tell them to research or look up programs. Give a generic starter plan of concrete actions to clarify goals and skills, and list what to fill in."
+      : "Give realistic options grounded in their education, experience, skills, goal, budget, and time. In education and certifications, name 2-4 specific real programs (for example NYU Stern Executive MBA, Rutgers Online or part-time MBA, Columbia EMBA, a named MS in Business Analytics) and named certifications (for example CFA, CPA, CMA, PMP). For each give format, typical length, approximate cost range, typical requirements such as GMAT/GRE waivers, and why it fits. Label cost and salary figures as rough public estimates.",
     "Reply with ONLY valid JSON, no markdown:",
     '{"summary":"2 honest, encouraging sentences","strengths":["each citing real profile data"],"improve":[{"area":"...","fix":"concrete action"}],"paths":[{"name":"career path","reason":"why it fits their data","fit":"what transfers / gap"}],"education":[{"name":"degree or program type","reason":"...","fit":"cost/time estimate"}],"certifications":[{"name":"...","reason":"...","fit":"time/cost estimate"}],"plan":[{"term":"Months 1-3","learning":["..."],"certifications":["..."],"career":["..."],"network":["..."],"applications":["..."]}],"fillIn":["profile items still unknown"]}',
     "2-4 items per list. Plan covers about 12-18 months in 4-6 steps. Plan items are short checklist actions.",
@@ -117,13 +121,15 @@ export function promptFor(data, inputs, mode) {
   const shared = [
     "Act as an experienced, honest high school college counselor.",
     TONE,
+    LEAD,
     RULES,
+    "NEVER tell the person to research, look up, search for, google, explore, or find programs, schools, certifications, or deadlines. You name the specific real options yourself (for example NYU Stern Executive MBA, Rutgers Online MBA, TCNJ, NJIT), each with format, typical length, approximate cost range, typical requirements, and why it fits. Only add a short note that exact figures should be confirmed on the official site.",
     `PROFILE JSON:\n${profileJSON}`,
   ];
   if (mode === "starter") {
     return [
       ...shared,
-      "The profile is too thin for college suggestions. Do NOT name any colleges or universities at all. Do not invent facts about the student.",
+      "The profile is too thin for college suggestions. Do NOT name any colleges or universities at all. Do not invent facts about the student, and do not tell them to research or look up colleges.",
       `Write a generic starter action plan for a student in grade ${grade} (if grade is unknown, assume early high school), from now through the end of next school year. Focus on: getting strong grades, trying activities that match their interests, taking a PSAT or practice test, and filling in their profile.`,
       "Reply with ONLY valid JSON, no markdown:",
       '{"summary":"2 honest, encouraging sentences","strengths":[],"improve":[{"area":"...","fix":"concrete action"}],"plan":[{"term":"Grade 10 Spring","courses":["..."],"tests":["..."],"activities":["..."],"summer":["..."],"essays":[],"applications":[]}]}',
@@ -137,7 +143,7 @@ export function promptFor(data, inputs, mode) {
     `Build the semester plan from the current semester of grade ${grade} through spring of grade 12, aimed at the target college you set in targetCollege (use dreamCollege if given).`,
     "Reply with ONLY valid JSON, no markdown:",
     '{"summary":"2 honest, encouraging sentences about where they stand","strengths":["each citing real data"],"improve":[{"area":"...","fix":"concrete action"}],"colleges":{"reach":[{"name":"...","reason":"one line citing their data","fit":"what fits / gap"}],"target":[...],"likely":[...]},"targetCollege":"name","dreamGap":"honest gap note and how to close it, or empty","plan":[{"term":"Grade 10 Spring","courses":["..."],"tests":["..."],"activities":["..."],"summer":["..."],"essays":["..."],"applications":["..."]}],"fillIn":["profile items still unknown"]}',
-    "3-4 colleges per band. Plan items are short checklist actions.",
+    "3-4 colleges per band, named by you. Plan items are short checklist actions that do not say to research or look up programs.",
   ].join("\n\n");
 }
 
@@ -150,6 +156,29 @@ export function mountCollegePlan(root) {
   let busy = false;
   const saved = () => (session.data.collegePlan?.v === PLAN_VERSION && Boolean(session.data.collegePlan.adult) === adult ? session.data.collegePlan : null);
   if (session.data.collegePlan && session.data.collegePlan.v !== PLAN_VERSION) update((data) => { data.collegePlan = null; });
+
+  const inputsOf = (plan) => ({ dream: plan?.dream || "", major: plan?.major || "", budget: plan?.budget || "", location: plan?.location || "" });
+  const statusCard = () => {
+    if (busy) return null;
+    if (autoPlanRunning()) {
+      return h("section", { class: "card stack", "data-testid": "cp-auto", style: { borderLeft: "4px solid var(--gold)" } }, [
+        h("b", {}, ["Building your plan automatically…", newTag("auto-plan")]),
+        h("p", { class: "hint" }, "Your profile has enough to go on. This usually takes under a minute."),
+      ]);
+    }
+    const plan = saved();
+    if (plan && planIsStale(session.data)) {
+      return h("section", { class: "card stack", "data-testid": "cp-stale", style: { borderLeft: "4px solid var(--gold)" } }, [
+        h("b", {}, "Your profile changed. Refresh your plan?"),
+        h("p", { class: "hint" }, "Your saved plan was built from earlier profile details. Refreshing rebuilds it from what you have now."),
+        h("div", { class: "composer-tools" }, [
+          h("button", { type: "button", class: "btn gold", "data-testid": "cp-refresh", onClick: () => generate(inputsOf(plan), readiness(session.data, inputsOf(plan)).ready ? "full" : "starter") }, "Refresh my plan"),
+          h("button", { type: "button", class: "btn ghost", onClick: () => { update((d) => { if (d.collegePlan) d.collegePlan.sig = profileSignature(d, d.collegePlan); }); paint(); } }, "Keep this plan"),
+        ]),
+      ]);
+    }
+    return null;
+  };
 
   const paint = (status = "") => {
     const plan = saved();
@@ -187,6 +216,7 @@ export function mountCollegePlan(root) {
         ]),
         h("p", { class: "hint" }, adult ? "Meanwhile, you can get a starter plan below." : "Meanwhile, you can get a starter plan for your grade below. It won't name colleges yet."),
       ]) : null,
+      statusCard(),
       plan ? renderPlan(plan, paint) : null,
       form,
       h("p", { class: "hint" }, HINT),
@@ -221,15 +251,18 @@ export function mountCollegePlan(root) {
       return;
     }
     update((data) => {
-      data.collegePlan = { v: PLAN_VERSION, adult, mode, at: new Date().toISOString(), raw, done: [], ...inputs };
+      const snapshot = JSON.parse(JSON.stringify(session.data));
+    data.collegePlan = { v: PLAN_VERSION, adult, mode, at: new Date().toISOString(), raw, done: [], ...inputs, sig: profileSignature(snapshot, inputs) };
       pushActivity(data, "college", "Built a college plan");
     });
     paint();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  const stopWatch = onAutoPlan(() => { if (document.body.contains(host)) paint(); });
   paint();
-  return { unmount: view.destroy };
+  maybeAutoPlan();
+  return { unmount() { stopWatch(); view.destroy(); } };
 }
 
 function renderPlan(saved, paint) {

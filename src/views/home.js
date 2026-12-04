@@ -1,4 +1,7 @@
 import { h } from "../dom.js";
+import { planIsStale } from "../plansig.js";
+import { autoPlanRunning, onAutoPlan } from "../autoplan.js";
+import { whatsNewCard } from "../releases.js";
 import { newTag } from "../newtag.js";
 import { isAdult } from "../data.js";
 import { shell } from "../shell.js";
@@ -9,8 +12,15 @@ import { icon } from "../icons.js";
 import { field, txt, toast } from "../dom.js";
 import { geminiText } from "../cloud.js";
 import { update } from "../session.js";
-import { GOAL_CHOICES, uid } from "../data.js";
+import { ADULT_GOALS, EDUCATION_LEVELS, GOAL_CHOICES, uid } from "../data.js";
 import { checkInDue, gradeChecklist, gradeNotes, intakeReady, nextYearNotes } from "../counsel.js";
+
+const ADULT_LINK_LABELS = {
+  "/colleges": "Programs",
+  "/careers": "Careers",
+  "/essays": "Résumé & career docs",
+  "/study": "Skills",
+};
 
 const LINKS = [
   ["/plan", "Four-year plan", "#1B5CEB"],
@@ -36,6 +46,7 @@ export function mountHome(root) {
   const nodes = [
     h("h1", { class: "display" }, first ? ["Hi, ", h("em", {}, first)] : "Hi"),
     h("p", { class: "lede" }, sub || "Your counselor stays on this device."),
+    whatsNewCard(),
     h("button", {
       type: "button",
       class: "btn gold wide hero-btn",
@@ -50,7 +61,7 @@ export function mountHome(root) {
       onClick: () => navigate("/college-plan"),
     }, [
       h("b", {}, [isAdult(session.data.profile) ? "🎯 Your career & education plan" : "🎯 Your college plan", newTag("college-plan")]),
-      h("span", {}, isAdult(session.data.profile) ? "Education options, certifications, career paths, and a step-by-step plan." : session.data.collegePlan ? "Your strengths, growth areas, college list, and semester plan." : "Get a personal college list and a semester-by-semester plan to reach it."),
+      h("span", { "data-testid": "home-plan-note" }, autoPlanRunning() ? "Building your plan automatically…" : planIsStale(session.data) ? "Your profile changed. Refresh your plan?" : isAdult(session.data.profile) ? "Education options, certifications, career paths, and a step-by-step plan." : session.data.collegePlan ? "Your strengths, growth areas, college list, and semester plan." : "Get a personal college list and a semester-by-semester plan to reach it."),
     ]),
     h("div", { class: "stats" }, [
       stat(String(data.colleges.length), "Colleges"),
@@ -79,16 +90,21 @@ export function mountHome(root) {
       ])
     ))) : h("div", { class: "empty" }, "No deadlines yet. Add the PSAT, an application date, or a school event when you have one."),
     h("h2", { class: "sec-h" }, "Your map"),
-    h("div", { class: "chip-wrap" }, LINKS.map(([href, label, color]) => (
+    h("div", { class: "chip-wrap" }, LINKS.filter(([href]) => !(isAdult(profile) && href === "/plan")).map(([href, label, color]) => (
       h("button", {
         type: "button",
         class: "chip",
         style: { "--accent": color },
-        onClick: () => navigate(href),
-      }, label)
+        onClick: () => navigate(isAdult(profile) && href === "/colleges" ? "/college-plan" : href),
+      }, isAdult(profile) ? (ADULT_LINK_LABELS[href] || label) : label)
     ))),
   );
-  return { unmount: view.destroy };
+  const stopWatch = onAutoPlan(() => {
+    const note = view.content.querySelector("[data-testid=home-plan-note]");
+    if (!note) return;
+    note.textContent = autoPlanRunning() ? "Building your plan automatically…" : planIsStale(session.data) ? "Your profile changed. Refresh your plan?" : session.data.collegePlan ? "Your plan is ready. Tap to see it." : "Get a personal plan.";
+  });
+  return { unmount() { stopWatch(); view.destroy(); } };
 }
 
 function stat(value, label) {
@@ -97,6 +113,7 @@ function stat(value, label) {
 
 function intakeCard() {
   const profile = session.data.profile;
+  let kind = isAdult(profile) ? "adult" : "student";
   const name = txt({ value: profile.name, placeholder: "Your name", "data-testid": "intake-name" });
   const grade = h("select", { class: "txt", "data-testid": "intake-grade" }, [
     ["", "Grade"], ["9", "9th"], ["10", "10th"], ["11", "11th"], ["12", "12th"],
@@ -105,26 +122,51 @@ function intakeCard() {
   const school = txt({ value: profile.school, placeholder: "Your school", "data-testid": "intake-school" });
   const goal = h("select", { class: "txt" }, GOAL_CHOICES.map(([value, label]) => h("option", { value }, label)));
   goal.value = profile.goalChoice || "";
+  const education = h("select", { class: "txt", "data-testid": "intake-education" }, EDUCATION_LEVELS.map(([value, label]) => h("option", { value }, label)));
+  education.value = profile.education || "";
+  const job = txt({ value: profile.job || "", placeholder: "e.g. accountant, retail manager", "data-testid": "intake-job" });
+  const adultGoal = h("select", { class: "txt", "data-testid": "intake-adult-goal" }, ADULT_GOALS.map(([value, label]) => h("option", { value }, label)));
+  adultGoal.value = profile.adultGoal || "";
+  const kindBtn = (value, label) => h("button", {
+    type: "button",
+    class: kind === value ? "on" : "",
+    "data-testid": `intake-${value}`,
+    onClick: () => { kind = value; draw(); },
+  }, label);
+  const body = h("div", { class: "stack" });
   const form = h("form", { class: "card stack", "data-testid": "intake" }, [
-    h("h2", {}, "Start My Profile"),
-    h("p", { class: "hint" }, "This stays on this device. Clearing a chat does not erase it. You can change every answer later."),
+    h("h2", {}, ["Start My Profile", newTag("adult-polish")]),
+    h("p", { class: "hint" }, "First, tell me who you are so your counselor asks the right questions."),
+    h("div", { class: "seg", role: "tablist", "data-testid": "intake-kind" }, [kindBtn("student", "Student"), kindBtn("adult", "Adult (18+)")]),
     field("Name", name),
-    field("Grade", grade),
-    field("School", school),
-    field("Direction", goal, "Undecided is fine."),
+    body,
     h("button", { class: "btn gold", type: "submit" }, "Save and keep going"),
   ]);
+  const draw = () => {
+    form.querySelectorAll("[data-testid=intake-kind] button").forEach((b) => b.classList.toggle("on", b.dataset.testid === `intake-${kind}`));
+    body.replaceChildren(...(kind === "adult"
+      ? [field("Highest education", education), field("Current job / title", job), field("Main goal", adultGoal)]
+      : [field("Grade", grade), field("School", school), field("Direction", goal, "Undecided is fine.")]));
+  };
+  draw();
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (!name.value.trim() || !grade.value) {
-      toast("Add your name and grade. You can fill the rest later.");
+    if (!name.value.trim() || (kind === "student" && !grade.value)) {
+      toast(kind === "adult" ? "Add your name. You can fill the rest later." : "Add your name and grade. You can fill the rest later.");
       return;
     }
     update((data) => {
       data.profile.name = name.value.trim();
-      data.profile.grade = grade.value;
-      data.profile.school = school.value.trim();
-      data.profile.goalChoice = goal.value;
+      data.profile.kind = kind;
+      if (kind === "adult") {
+        data.profile.education = education.value;
+        data.profile.job = job.value.trim();
+        data.profile.adultGoal = adultGoal.value;
+      } else {
+        data.profile.grade = grade.value;
+        data.profile.school = school.value.trim();
+        data.profile.goalChoice = goal.value;
+      }
       data.profile.intakeDone = true;
     });
     navigate("/home");

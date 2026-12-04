@@ -354,6 +354,7 @@ export function normalizeData(raw) {
       v: Number(d.collegePlan.v) || 1,
       adult: Boolean(d.collegePlan.adult),
       mode: d.collegePlan.mode === "starter" ? "starter" : "full",
+      sig: str(d.collegePlan.sig, 20),
       at: str(d.collegePlan.at, 40),
       raw: str(d.collegePlan.raw, 40000),
       dream: str(d.collegePlan.dream, LIMITS.short),
