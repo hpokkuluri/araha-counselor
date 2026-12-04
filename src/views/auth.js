@@ -6,6 +6,8 @@ import { navigate } from "../nav.js";
 import { themeButton } from "../theme.js";
 import { icon } from "../icons.js";
 import { brandName, companyRow } from "../brand.js";
+import { consentChecks } from "./consent.js";
+import { makeConsent, rememberPending } from "../consent.js";
 
 export async function mountAuth(root, { next = "/home" } = {}) {
   let mode = "in";
@@ -37,6 +39,7 @@ export async function mountAuth(root, { next = "/home" } = {}) {
       "data-nocapture": "1",
     });
     const error = h("p", { class: "form-error", hidden: true });
+    const checks = mode === "up" ? consentChecks() : null;
     const form = h("form", { class: "card auth-card", "data-testid": mode === "up" ? "signup-form" : "login-form" }, [
       h("div", { class: "seg", role: "tablist" }, [
         h("button", { type: "button", class: mode === "in" ? "on" : "", onClick: () => { mode = "in"; paint(); } }, "Sign in"),
@@ -46,6 +49,7 @@ export async function mountAuth(root, { next = "/home" } = {}) {
       field("Email", user, "This signs you in on the web. Your profile syncs between phone and computer."),
       mode === "reset" ? null : field("Password", pass, mode === "up" ? "At least 8 characters. You can reset it by email." : "The password for this email."),
       mode === "up" ? field("Confirm password", confirm) : null,
+      checks ? checks.node : null,
       error,
       h("button", { class: "btn gold wide", type: "submit", "data-testid": "auth-submit" }, [
         mode === "up" ? "Create account" : "Sign in",
@@ -68,7 +72,11 @@ export async function mountAuth(root, { next = "/home" } = {}) {
         if (mode === "up") {
           if (pass.value !== confirm.value) throw new Error("Those passwords don't match.");
           if (pass.value.length < 8) throw new Error("Use at least 8 characters.");
+          const problem = checks.check();
+          if (problem) throw new Error(problem);
+          const consent = makeConsent(checks.value());
           await signUpEmail(user.value, pass.value);
+          rememberPending(consent);
         } else {
           await signInEmail(user.value, pass.value);
         }

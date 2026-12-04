@@ -106,6 +106,7 @@ export function emptyData() {
     shareNote: "",
     parentPin: null,
     settings: { wifiOnly: true, modelId: "", modelPick: "auto", preferLocal: false },
+    consent: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -373,6 +374,15 @@ export function normalizeData(raw) {
       modelPick: settings.modelPick === "user" ? "user" : "auto",
       preferLocal: settings.preferLocal === true,
     },
+    consent: d.consent && typeof d.consent === "object" && d.consent.version ? {
+      version: str(d.consent.version, 20),
+      terms: Boolean(d.consent.terms),
+      privacy: Boolean(d.consent.privacy),
+      honesty: Boolean(d.consent.honesty),
+      parent: Boolean(d.consent.parent),
+      ageGroup: oneOf(String(d.consent.ageGroup || ""), ["13-17", "18+"], ""),
+      at: str(d.consent.at, 40),
+    } : null,
     createdAt: str(d.createdAt, 40) || base.createdAt,
     updatedAt: str(d.updatedAt, 40) || base.updatedAt,
   };

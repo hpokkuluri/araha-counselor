@@ -1,5 +1,5 @@
 import { emptyData, normalizeData } from "./data.js";
-import { TONE, profileBlock } from "./prompts.js";
+import { HONESTY, SAFETY, TONE, profileBlock } from "./prompts.js";
 import { GEMINI_FALLBACK_MODELS, GEMINI_MODEL, fcmVapidKey, getFirebaseApp } from "./firebase.js";
 
 export const FRIENDLY_BUSY = "Google's AI is busy right now. Please try again in a minute.";
@@ -139,6 +139,8 @@ export async function geminiText({ system, messages, data, onDelta, shouldStop, 
   const prompt = [
     system || "You are ARAHA, a high school counselor.",
     String(system || "").includes(TONE) ? "" : ENCOURAGE,
+    SAFETY,
+    HONESTY,
     "Profile:",
     profileBlock(data || { profile: {}, plan: { 9: [], 10: [], 11: [], 12: [] }, colleges: [], careers: [], scholarships: [] }),
     history ? `Conversation:\n${history}` : "",
@@ -165,7 +167,7 @@ export async function geminiImage({ system, prompt, file, data, onRetry, shouldS
   return withGeminiRetry(async (name) => {
     const generative = await model(name);
     const result = await generative.generateContent([
-      { text: `${system}\n\n${String(system || "").includes(TONE) ? "" : ENCOURAGE}\n\nStudent profile:\n${profileBlock(data)}\n\n${prompt}` },
+      { text: `${system}\n\n${String(system || "").includes(TONE) ? "" : ENCOURAGE}\n\n${SAFETY}\n\n${HONESTY}\n\nStudent profile:\n${profileBlock(data)}\n\n${prompt}` },
       { inlineData: { mimeType: file.type || "image/jpeg", data: btoa(binary) } },
     ]);
     return result.response.text();

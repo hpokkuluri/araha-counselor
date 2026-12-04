@@ -1,3 +1,4 @@
+import { honestyBanner } from "./honesty.js";
 import { h, toast } from "./dom.js";
 import { isGenerating } from "./ai.js";
 import { OCR_DISCLOSURE, readImageText } from "./ocr.js";
@@ -117,8 +118,11 @@ export function captureControls(textarea) {
       photo.disabled = false;
     }
   });
+  const honesty = h("div", { class: "capture-honesty", hidden: true, style: "flex:1 1 100%" }, honestyBanner());
+  photo.addEventListener("click", () => { honesty.hidden = false; });
   return h("div", { class: "capture" }, [
     h("div", { class: "composer-tools" }, [photo, mic, file]),
     status,
+    honesty,
   ]);
 }
