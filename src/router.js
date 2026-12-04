@@ -1,5 +1,5 @@
 import { setRenderer } from "./nav.js";
-import { signedIn } from "./session.js";
+import { session, signedIn } from "./session.js";
 import { mountAuth } from "./views/auth.js";
 import { mountHome } from "./views/home.js";
 import { mountChat } from "./views/chat.js";
@@ -18,6 +18,10 @@ import { mountModel } from "./views/model.js";
 import { mountTests } from "./views/tests.js";
 import { mountApplication } from "./views/application.js";
 import { mountCollegePlan } from "./views/collegeplan.js";
+import { mountLegal } from "./views/legal.js";
+import { mountConsentGate } from "./views/consent.js";
+import { needsConsent, takePending } from "./consent.js";
+import { update as saveData } from "./session.js";
 
 let current = null;
 let seq = 0;
@@ -36,6 +40,7 @@ function parseHash() {
 
 function draw(root) {
   const route = parseHash();
+  if (route.path === "/terms" || route.path === "/privacy") return mountLegal(root, route.path.slice(1), { back: signedIn() ? "/settings" : "/login" });
   if (!signedIn()) {
     if (route.path !== "/login") nextPath = route.full;
     return mountAuth(root, { next: nextPath });
@@ -44,6 +49,9 @@ function draw(root) {
     location.hash = "#/home";
     return { unmount() {} };
   }
+  const pending = takePending();
+  if (pending && !session.data?.consent) saveData((data) => { data.consent = pending; });
+  if (signedIn() && needsConsent(session.data)) return mountConsentGate(root);
   const [head, id] = route.parts;
   const titles = {
     "/home": "Counselor",

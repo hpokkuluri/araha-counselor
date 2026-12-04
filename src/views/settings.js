@@ -27,6 +27,8 @@ export function mountSettings(root) {
     link("Parent view", "PIN, summary, email, PDF", "/parent"),
     link("Progress report", "Email parents and share a PDF", "/progress"),
     link("On-device AI", "Download the private model", "/model"),
+    link("Terms of Use", "Rules for using ARAHA Counselor", "/terms"),
+    link("Privacy Policy", "What we store and how it is used", "/privacy"),
     modelSetting(),
     h("section", { class: "card stack", "data-testid": "migration" }, [
       h("h2", {}, "Moving to another address"),

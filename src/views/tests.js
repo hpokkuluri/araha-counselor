@@ -1,4 +1,5 @@
 import { h, toast } from "../dom.js";
+import { honestyBanner } from "../honesty.js";
 import { newTag, markSeen } from "../newtag.js";
 import { shell } from "../shell.js";
 import { session, update, usesCloud } from "../session.js";
@@ -12,6 +13,7 @@ export function mountTests(root) {
   const view = shell(root, { title: "Test prep", tab: "tests" });
   const host = h("div", { class: "stack", "data-testid": "test-prep" });
   view.content.append(
+    honestyBanner(),
     h("p", { class: "lede" }, "Full-length practice is generated on demand in the official timing. These are original questions, not a College Board or ACT form."),
     h("p", { class: "hint" }, "Official free practice lives in College Board Bluebook and on ACT's site. Use those when you want the real items."),
     host,

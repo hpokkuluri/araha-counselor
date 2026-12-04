@@ -500,3 +500,11 @@ body.thread-mode .composer { position: static; flex: none; background: var(--bg)
 body.thread-mode.kb-open .composer { padding-bottom: 8px; }
 body.thread-mode.kb-open .tabbar, body.thread-mode.kb-open .crisis, body.thread-mode.kb-open .composer-tools { display: none; }
 body.thread-mode .composer textarea { font-size: 16px; min-height: 44px; max-height: 120px; resize: none; }
+
+.honesty { display: flex; flex-direction: column; gap: 4px; border-left: 4px solid var(--red); background: color-mix(in srgb, var(--gold) 12%, var(--surface)); }
+.honesty b { color: var(--text); }
+.crisis-card { border-left: 4px solid #1B5CEB; }
+.consent-box { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; padding: 6px 0; }
+.consent-box input { width: 22px; height: 22px; flex: none; margin-top: 2px; }
+.legal-doc h2 { font-size: 1.05rem; margin: 14px 0 4px; }
+.legal-doc p { margin: 0 0 8px; line-height: 1.55; color: var(--text-2); }

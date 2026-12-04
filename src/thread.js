@@ -6,6 +6,7 @@ import { session, update, usesCloud } from "./session.js";
 import { navigate } from "./nav.js";
 import { complete, currentModelId, fitModelChoice, loadModel, modelCached, resetConversation, stopGeneration } from "./ai.js";
 import { captureControls } from "./capture.js";
+import { crisisCard, isDistress } from "./safety.js";
 
 export function mountThread(parent, spec) {
   const log = h("div", { class: "chat", "data-testid": "chat-log" });
@@ -32,6 +33,8 @@ export function mountThread(parent, spec) {
       }
     }
     for (const message of messages) log.append(bubble(message));
+    const lastUser = [...messages].reverse().find((message) => message.role === "user");
+    if (spec.crisis && lastUser && isDistress(lastUser.content)) log.append(crisisCard());
     log.scrollTop = log.scrollHeight;
   };
 

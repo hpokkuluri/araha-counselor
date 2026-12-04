@@ -1,4 +1,5 @@
 import { h, field, txt, area, toast } from "../dom.js";
+import { honestyBanner } from "../honesty.js";
 import { shell } from "../shell.js";
 import { navigate } from "../nav.js";
 import { session, update } from "../session.js";
@@ -40,7 +41,7 @@ export function mountStudy(root) {
       ]);
     }))
     : h("div", { class: "empty" }, "Add a subject such as Geometry, Biology, or Spanish II. Each one gets notes and a tutor.");
-  view.content.append(h("p", { class: "lede" }, "Subject help is here when you want it. Your counselor is still the home page."), form, list);
+  view.content.append(honestyBanner(), h("p", { class: "lede" }, "Subject help is here when you want it. Your counselor is still the home page."), form, list);
   return { unmount: view.destroy };
 }
 
@@ -236,7 +237,7 @@ function photoGrade(id) {
       out.textContent = error.message || "Gemini could not read the photo.";
     }
   });
-  return h("div", { class: "stack" }, [h("h3", {}, "Show-your-work photo"), file, out]);
+  return h("div", { class: "stack" }, [h("h3", {}, "Show-your-work photo"), honestyBanner(), file, out]);
 }
 
 async function makePractice(id, subject, topic, host, kind, focus) {
