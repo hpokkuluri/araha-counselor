@@ -1,5 +1,7 @@
 import { h, field, txt, toast } from "../dom.js";
-import { markSeen } from "../newtag.js";
+import { autoPlanRunning, maybeAutoPlan, onAutoPlan } from "../autoplan.js";
+import { planIsStale, profileSignature } from "../plansig.js";
+import { markSeen, newTag } from "../newtag.js";
 import { shell } from "../shell.js";
 import { session, update, usesCloud } from "../session.js";
 import { pushActivity, uid } from "../data.js";
@@ -151,6 +153,29 @@ export function mountCollegePlan(root) {
   const saved = () => (session.data.collegePlan?.v === PLAN_VERSION && Boolean(session.data.collegePlan.adult) === adult ? session.data.collegePlan : null);
   if (session.data.collegePlan && session.data.collegePlan.v !== PLAN_VERSION) update((data) => { data.collegePlan = null; });
 
+  const inputsOf = (plan) => ({ dream: plan?.dream || "", major: plan?.major || "", budget: plan?.budget || "", location: plan?.location || "" });
+  const statusCard = () => {
+    if (busy) return null;
+    if (autoPlanRunning()) {
+      return h("section", { class: "card stack", "data-testid": "cp-auto", style: { borderLeft: "4px solid var(--gold)" } }, [
+        h("b", {}, ["Building your plan automatically…", newTag("auto-plan")]),
+        h("p", { class: "hint" }, "Your profile has enough to go on. This usually takes under a minute."),
+      ]);
+    }
+    const plan = saved();
+    if (plan && planIsStale(session.data)) {
+      return h("section", { class: "card stack", "data-testid": "cp-stale", style: { borderLeft: "4px solid var(--gold)" } }, [
+        h("b", {}, "Your profile changed. Refresh your plan?"),
+        h("p", { class: "hint" }, "Your saved plan was built from earlier profile details. Refreshing rebuilds it from what you have now."),
+        h("div", { class: "composer-tools" }, [
+          h("button", { type: "button", class: "btn gold", "data-testid": "cp-refresh", onClick: () => generate(inputsOf(plan), readiness(session.data, inputsOf(plan)).ready ? "full" : "starter") }, "Refresh my plan"),
+          h("button", { type: "button", class: "btn ghost", onClick: () => { update((d) => { if (d.collegePlan) d.collegePlan.sig = profileSignature(d, d.collegePlan); }); paint(); } }, "Keep this plan"),
+        ]),
+      ]);
+    }
+    return null;
+  };
+
   const paint = (status = "") => {
     const plan = saved();
     const dream = txt({ value: plan?.dream || "", placeholder: "e.g. Rutgers, Georgia Tech, MIT", "data-testid": "cp-dream" });
@@ -187,6 +212,7 @@ export function mountCollegePlan(root) {
         ]),
         h("p", { class: "hint" }, adult ? "Meanwhile, you can get a starter plan below." : "Meanwhile, you can get a starter plan for your grade below. It won't name colleges yet."),
       ]) : null,
+      statusCard(),
       plan ? renderPlan(plan, paint) : null,
       form,
       h("p", { class: "hint" }, HINT),
@@ -221,15 +247,18 @@ export function mountCollegePlan(root) {
       return;
     }
     update((data) => {
-      data.collegePlan = { v: PLAN_VERSION, adult, mode, at: new Date().toISOString(), raw, done: [], ...inputs };
+      const snapshot = JSON.parse(JSON.stringify(session.data));
+    data.collegePlan = { v: PLAN_VERSION, adult, mode, at: new Date().toISOString(), raw, done: [], ...inputs, sig: profileSignature(snapshot, inputs) };
       pushActivity(data, "college", "Built a college plan");
     });
     paint();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  const stopWatch = onAutoPlan(() => { if (document.body.contains(host)) paint(); });
   paint();
-  return { unmount: view.destroy };
+  maybeAutoPlan();
+  return { unmount() { stopWatch(); view.destroy(); } };
 }
 
 function renderPlan(saved, paint) {

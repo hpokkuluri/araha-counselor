@@ -1,4 +1,5 @@
 import { setRenderer } from "./nav.js";
+import { maybeAutoPlan } from "./autoplan.js";
 import { session, signedIn } from "./session.js";
 import { mountAuth } from "./views/auth.js";
 import { mountHome } from "./views/home.js";
@@ -52,6 +53,7 @@ function draw(root) {
   const pending = takePending();
   if (pending && !session.data?.consent) saveData((data) => { data.consent = pending; });
   if (signedIn() && needsConsent(session.data)) return mountConsentGate(root);
+  if (signedIn() && (route.path === "/home" || route.path === "/college-plan" || route.path === "/colleges")) maybeAutoPlan();
   const [head, id] = route.parts;
   const titles = {
     "/home": "Counselor",

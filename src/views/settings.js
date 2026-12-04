@@ -1,4 +1,5 @@
 import { h, toast, confirmBox, downloadBlob } from "../dom.js";
+import { whatsNewHistory } from "../releases.js";
 import { shell } from "../shell.js";
 import { navigate } from "../nav.js";
 import { session, signOut, deleteCurrent, replaceData, update } from "../session.js";
@@ -27,6 +28,7 @@ export function mountSettings(root) {
     link("Parent view", "PIN, summary, email, PDF", "/parent"),
     link("Progress report", "Email parents and share a PDF", "/progress"),
     link("On-device AI", "Download the private model", "/model"),
+    whatsNewHistory(),
     link("Terms of Use", "Rules for using ARAHA Counselor", "/terms"),
     link("Privacy Policy", "What we store and how it is used", "/privacy"),
     modelSetting(),
